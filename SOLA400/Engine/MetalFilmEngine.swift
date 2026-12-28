@@ -63,7 +63,9 @@ final class MetalFilmEngine {
         }
         self.device = dev
         self.commandQueue = queue
-        CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, dev, nil, &textureCache)
+
+        var cache: CVMetalTextureCache?
+        CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, dev, nil, &cache)
 
         do {
             brightPipeline = try dev.makeComputePipelineState(function: lib.makeFunction(name: "brightPassKernel")!)
@@ -79,6 +81,7 @@ final class MetalFilmEngine {
             fatalError("Failed to compile Metal pipelines: \(error)")
         }
 
+        self.textureCache = cache
         dummyLutTexture = makeDummy3DTexture()
         loadBundledLumiLut()
     }

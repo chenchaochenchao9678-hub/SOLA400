@@ -208,16 +208,16 @@ struct LightTableView: View {
         Task {
             for item in items {
                 if let data = try? await item.loadTransferable(type: Data.self) {
-                    let isRAW = (CIRAWFilter(imageData: data) != nil) && (UIImage(data: data) == nil)
+                    let isRAW = (CIRAWFilter(imageData: data, identifierHint: nil) != nil) && (UIImage(data: data) == nil)
                     let cgImg: CGImage?
-                    if let rawFilter = CIRAWFilter(imageData: data), let outCI = rawFilter.outputImage {
+                    if let rawFilter = CIRAWFilter(imageData: data, identifierHint: nil), let outCI = rawFilter.outputImage {
                         let ctx = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
                         cgImg = ctx.createCGImage(outCI, from: outCI.extent)
                     } else {
                         cgImg = UIImage(data: data)?.uprightCGImage()
                     }
                     if let validCG = cgImg {
-                        await withCheckedContinuation { cont in
+                        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
                             store.developAndStore(
                                 originalCG: validCG,
                                 rawData: data,
@@ -437,9 +437,9 @@ struct PhotoDarkroomDetailView: View {
                             Text("LUT 强度")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(.white.opacity(0.75))
-                            Slider(value: $recipe.customLUTIntensity, in: 0.0...1.0) { editing in
+                            Slider(value: $recipe.customLUTIntensity, in: 0.0...1.0, onEditingChanged: { editing in
                                 if !editing { saveCurrentRecipe() }
-                            }
+                            })
                             .tint(SolaTheme.kodakYellow)
                             .onChange(of: recipe.customLUTIntensity) { _ in
                                 rerenderPreview()

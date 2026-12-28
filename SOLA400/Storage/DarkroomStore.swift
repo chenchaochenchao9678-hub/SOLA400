@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import UIKit
 import Photos
 import CoreImage
@@ -48,7 +49,7 @@ final class DarkroomStore: ObservableObject {
     func loadOriginalCGImage(for photo: DevelopedPhoto) -> CGImage? {
         let url = rollDir.appendingPathComponent(photo.originalFilename)
         guard let data = try? Data(contentsOf: url) else { return nil }
-        if photo.isRAW, let raw = CIRAWFilter(imageData: data), let outCI = raw.outputImage {
+        if photo.isRAW, let raw = CIRAWFilter(imageData: data, identifierHint: nil), let outCI = raw.outputImage {
             let ctx = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
             return ctx.createCGImage(outCI, from: outCI.extent)
         }

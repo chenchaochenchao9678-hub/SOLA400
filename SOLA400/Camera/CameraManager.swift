@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import AVFoundation
 import CoreLocation
 import CoreImage
@@ -187,7 +188,7 @@ final class CameraManager: NSObject, ObservableObject {
             if !self.isFrontCamera,
                self.preferProRAW,
                self.photoOutput.isAppleProRAWEnabled,
-               let rawFormat = self.photoOutput.availableAppleProRAWPhotoPixelFormatTypes.first {
+               let rawFormat = self.photoOutput.availableRawPhotoPixelFormatTypes.first(where: { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }) {
                 settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
             } else if self.photoOutput.availablePhotoCodecTypes.contains(.hevc) {
                 settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
@@ -333,7 +334,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         guard error == nil, let data = photo.fileDataRepresentation() else { return }
 
         let cgImage: CGImage?
-        if photo.isRawPhoto, let rawFilter = CIRAWFilter(imageData: data), let outCI = rawFilter.outputImage {
+        if photo.isRawPhoto, let rawFilter = CIRAWFilter(imageData: data, identifierHint: nil), let outCI = rawFilter.outputImage {
             let ctx = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
             cgImage = ctx.createCGImage(outCI, from: outCI.extent)
         } else if let uiImg = UIImage(data: data) {
