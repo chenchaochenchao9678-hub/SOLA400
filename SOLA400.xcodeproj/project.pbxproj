@@ -1,0 +1,282 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		01111DC401364F264C0AE552 /* SOLA400App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34CA2E857F7DD9380093EA39 /* SOLA400App.swift */; };
+		240EDDD9E5E93A1B27DB3765 /* FilmRecipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F553B9A91B078A44FE4BB30 /* FilmRecipe.swift */; };
+		C64FE435E5965B92C1A3DB71 /* FilmShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = 95BCAC8CDBBA358EC0E41B84 /* FilmShaders.metal */; };
+		581160FBDA425C32ADB33867 /* MetalFilmEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77D796844488B7A85CD48597 /* MetalFilmEngine.swift */; };
+		49BAEC97D349577B0B318196 /* CameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C59B830D51ED91CA4B445E4 /* CameraManager.swift */; };
+		126CAFE672F52E40585DA6B4 /* DarkroomStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB9DA20AFA449B09B3673BE0 /* DarkroomStore.swift */; };
+		1AA66EB3AFB96562BECD948E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B49E68DEFB1E35F52861F15 /* Theme.swift */; };
+		A1DE56C3738F5462B34A9EDD /* MetalPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A193EE95883A10642BB3AB8 /* MetalPreviewView.swift */; };
+		3C96F0C8540452B319EEF5DC /* MechanicalDialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 686885C4AD235910AA4A7CCF /* MechanicalDialView.swift */; };
+		7177F87D9F20F63DE138BBAA /* DevelopingOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 035BABA460F74156921252D3 /* DevelopingOverlayView.swift */; };
+		55032BA664CA2F4E9EA0898C /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D11AA1AF185EDAF7ED7D79A /* CameraView.swift */; };
+		0FB2CD5BF9901FCD8C0EFC9C /* LightTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 021F3CE302C95D4D72F8E121 /* LightTableView.swift */; };
+		0412CA6603A25F5D7DCD9AD5 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2A9060F68897890BF37602AF /* Assets.xcassets */; };
+		1A80613830F6B9DA71FB66C1 /* lumi400_fitted.cube in Resources */ = {isa = PBXBuildFile; fileRef = AD36EA9A7E3A135FE0B943F9 /* lumi400_fitted.cube */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		5141EFFF35ACD6C51F274E4D /* SOLA400.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SOLA400.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		34CA2E857F7DD9380093EA39 /* SOLA400App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SOLA400App.swift"; path = "SOLA400/SOLA400App.swift"; sourceTree = SOURCE_ROOT; };
+		6F553B9A91B078A44FE4BB30 /* FilmRecipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FilmRecipe.swift"; path = "SOLA400/Models/FilmRecipe.swift"; sourceTree = SOURCE_ROOT; };
+		95BCAC8CDBBA358EC0E41B84 /* FilmShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; name = "FilmShaders.metal"; path = "SOLA400/Engine/FilmShaders.metal"; sourceTree = SOURCE_ROOT; };
+		77D796844488B7A85CD48597 /* MetalFilmEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MetalFilmEngine.swift"; path = "SOLA400/Engine/MetalFilmEngine.swift"; sourceTree = SOURCE_ROOT; };
+		7C59B830D51ED91CA4B445E4 /* CameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CameraManager.swift"; path = "SOLA400/Camera/CameraManager.swift"; sourceTree = SOURCE_ROOT; };
+		AB9DA20AFA449B09B3673BE0 /* DarkroomStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DarkroomStore.swift"; path = "SOLA400/Storage/DarkroomStore.swift"; sourceTree = SOURCE_ROOT; };
+		4B49E68DEFB1E35F52861F15 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Theme.swift"; path = "SOLA400/Views/Theme.swift"; sourceTree = SOURCE_ROOT; };
+		2A193EE95883A10642BB3AB8 /* MetalPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MetalPreviewView.swift"; path = "SOLA400/Views/MetalPreviewView.swift"; sourceTree = SOURCE_ROOT; };
+		686885C4AD235910AA4A7CCF /* MechanicalDialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MechanicalDialView.swift"; path = "SOLA400/Views/MechanicalDialView.swift"; sourceTree = SOURCE_ROOT; };
+		035BABA460F74156921252D3 /* DevelopingOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DevelopingOverlayView.swift"; path = "SOLA400/Views/DevelopingOverlayView.swift"; sourceTree = SOURCE_ROOT; };
+		3D11AA1AF185EDAF7ED7D79A /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CameraView.swift"; path = "SOLA400/Views/CameraView.swift"; sourceTree = SOURCE_ROOT; };
+		021F3CE302C95D4D72F8E121 /* LightTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LightTableView.swift"; path = "SOLA400/Views/LightTableView.swift"; sourceTree = SOURCE_ROOT; };
+		2A9060F68897890BF37602AF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "SOLA400/Resources/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+		AD36EA9A7E3A135FE0B943F9 /* lumi400_fitted.cube */ = {isa = PBXFileReference; lastKnownFileType = text; name = "lumi400_fitted.cube"; path = "SOLA400/Resources/lumi400_fitted.cube"; sourceTree = SOURCE_ROOT; };
+		248251EA10AA987E53301FCE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "SOLA400/Info.plist"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A9E872B0C4F3AB11D258C39F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A85897F1A32FE9B91C081CD = {
+			isa = PBXGroup;
+			children = (
+				3DFE442710E429386E53D077 /* SOLA400 */,
+				3A4968D2D3C06AA826EDC19E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3A4968D2D3C06AA826EDC19E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5141EFFF35ACD6C51F274E4D /* SOLA400.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3DFE442710E429386E53D077 /* SOLA400 */ = {
+			isa = PBXGroup;
+			children = (
+				34CA2E857F7DD9380093EA39 /* SOLA400App.swift */,
+				6F553B9A91B078A44FE4BB30 /* FilmRecipe.swift */,
+				95BCAC8CDBBA358EC0E41B84 /* FilmShaders.metal */,
+				77D796844488B7A85CD48597 /* MetalFilmEngine.swift */,
+				7C59B830D51ED91CA4B445E4 /* CameraManager.swift */,
+				AB9DA20AFA449B09B3673BE0 /* DarkroomStore.swift */,
+				4B49E68DEFB1E35F52861F15 /* Theme.swift */,
+				2A193EE95883A10642BB3AB8 /* MetalPreviewView.swift */,
+				686885C4AD235910AA4A7CCF /* MechanicalDialView.swift */,
+				035BABA460F74156921252D3 /* DevelopingOverlayView.swift */,
+				3D11AA1AF185EDAF7ED7D79A /* CameraView.swift */,
+				021F3CE302C95D4D72F8E121 /* LightTableView.swift */,
+				2A9060F68897890BF37602AF /* Assets.xcassets */,
+				AD36EA9A7E3A135FE0B943F9 /* lumi400_fitted.cube */,
+				248251EA10AA987E53301FCE /* Info.plist */,
+			);
+			name = SOLA400;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		730950AD798A77AD508AA9E2 /* SOLA400 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A84AFD328B3AE0C809245227 /* Build configuration list for PBXNativeTarget "SOLA400" */;
+			buildPhases = (
+				7EE609159AC086BAB15FF998 /* Sources */,
+				A9E872B0C4F3AB11D258C39F /* Frameworks */,
+				A2892AFC2D88060C0AA91373 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SOLA400;
+			productName = SOLA400;
+			productReference = 5141EFFF35ACD6C51F274E4D /* SOLA400.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1781F676DEDF5767F3243DB0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = C1B0D475F7746409ADBE8D6F /* Build configuration list for PBXProject "SOLA400" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				zh_CN,
+			);
+			mainGroup = 0A85897F1A32FE9B91C081CD;
+			productRefGroup = 3A4968D2D3C06AA826EDC19E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				730950AD798A77AD508AA9E2 /* SOLA400 */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A2892AFC2D88060C0AA91373 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0412CA6603A25F5D7DCD9AD5 /* Assets.xcassets in Resources */,
+				1A80613830F6B9DA71FB66C1 /* lumi400_fitted.cube in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7EE609159AC086BAB15FF998 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				01111DC401364F264C0AE552 /* SOLA400App.swift in Sources */,
+				240EDDD9E5E93A1B27DB3765 /* FilmRecipe.swift in Sources */,
+				C64FE435E5965B92C1A3DB71 /* FilmShaders.metal in Sources */,
+				581160FBDA425C32ADB33867 /* MetalFilmEngine.swift in Sources */,
+				49BAEC97D349577B0B318196 /* CameraManager.swift in Sources */,
+				126CAFE672F52E40585DA6B4 /* DarkroomStore.swift in Sources */,
+				1AA66EB3AFB96562BECD948E /* Theme.swift in Sources */,
+				A1DE56C3738F5462B34A9EDD /* MetalPreviewView.swift in Sources */,
+				3C96F0C8540452B319EEF5DC /* MechanicalDialView.swift in Sources */,
+				7177F87D9F20F63DE138BBAA /* DevelopingOverlayView.swift in Sources */,
+				55032BA664CA2F4E9EA0898C /* CameraView.swift in Sources */,
+				0FB2CD5BF9901FCD8C0EFC9C /* LightTableView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		720053A8D23AE1812A418094 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		935AC6FFCB996012ECD3A455 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		0BC8751CC57A03C5424600DA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SOLA400/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.personal.sola400;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		74F4CC2C8BA05C896CF94302 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = SOLA400/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.personal.sola400;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C1B0D475F7746409ADBE8D6F /* Build configuration list for PBXProject "SOLA400" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				720053A8D23AE1812A418094 /* Debug */,
+				935AC6FFCB996012ECD3A455 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A84AFD328B3AE0C809245227 /* Build configuration list for PBXNativeTarget "SOLA400" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0BC8751CC57A03C5424600DA /* Debug */,
+				74F4CC2C8BA05C896CF94302 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1781F676DEDF5767F3243DB0 /* Project object */;
+}
