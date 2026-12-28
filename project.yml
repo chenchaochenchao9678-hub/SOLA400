@@ -11,10 +11,10 @@ targets:
       - path: SOLA400
         excludes:
           - Info.plist
-    info:
-      path: SOLA400/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: SOLA400/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.sola400
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"

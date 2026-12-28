@@ -26,12 +26,10 @@ jobs:
         run: |
           xcodebuild \
             -project SOLA400.xcodeproj \
-            -target SOLA400 \
+            -scheme SOLA400 \
             -configuration Release \
-            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
