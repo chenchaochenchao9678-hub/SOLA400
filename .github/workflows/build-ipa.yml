@@ -14,11 +14,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      - name: Show Xcode version & ensure Metal Toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          if ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1; then
+            echo "Metal Toolchain missing — downloading official component..."
+            sudo xcodebuild -runFirstLaunch || true
+            xcodebuild -downloadComponent MetalToolchain || sudo xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun -sdk iphoneos metal --version
 
       - name: Verify Metal shader compilation
         run: |
+          set -euo pipefail
           xcrun -sdk iphoneos metal -c SOLA400/Engine/FilmShaders.metal -o /tmp/FilmShaders.air
           echo "Metal shader compiled successfully."
 

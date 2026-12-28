@@ -6,15 +6,24 @@ workflows:
     environment:
       xcode: latest
     scripts:
-      - name: Show Xcode version
+      - name: Show Xcode version & ensure Metal Toolchain
         script: |
+          set -euo pipefail
           xcodebuild -version
+          if ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1; then
+            echo "Metal Toolchain missing — downloading official component..."
+            sudo xcodebuild -runFirstLaunch || true
+            xcodebuild -downloadComponent MetalToolchain || sudo xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun -sdk iphoneos metal --version
       - name: Verify Metal shader compilation
         script: |
+          set -euo pipefail
           xcrun -sdk iphoneos metal -c SOLA400/Engine/FilmShaders.metal -o /tmp/FilmShaders.air
           echo "Metal shader OK"
       - name: Build SOLA400.app (Release, iphoneos, unsigned)
         script: |
+          set -euo pipefail
           xcodebuild \
             -project SOLA400.xcodeproj \
             -scheme SOLA400 \
@@ -27,6 +36,7 @@ workflows:
             build
       - name: Package SOLA400.ipa
         script: |
+          set -euo pipefail
           APP_PATH="build/Build/Products/Release-iphoneos/SOLA400.app"
           test -d "$APP_PATH"
           rm -rf Payload SOLA400.ipa
