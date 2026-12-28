@@ -1,0 +1,40 @@
+workflows:
+  sola400-unsigned-ipa:
+    name: Build SOLA 400 Unsigned iOS IPA
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Show Xcode version
+        script: |
+          xcodebuild -version
+      - name: Verify Metal shader compilation
+        script: |
+          xcrun -sdk iphoneos metal -c SOLA400/Engine/FilmShaders.metal -o /tmp/FilmShaders.air
+          echo "Metal shader OK"
+      - name: Build SOLA400.app (Release, iphoneos, unsigned)
+        script: |
+          xcodebuild \
+            -project SOLA400.xcodeproj \
+            -target SOLA400 \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package SOLA400.ipa
+        script: |
+          APP_PATH="build/Build/Products/Release-iphoneos/SOLA400.app"
+          test -d "$APP_PATH"
+          rm -rf Payload SOLA400.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qr SOLA400.ipa Payload
+          ls -lh SOLA400.ipa
+    artifacts:
+      - SOLA400.ipa
