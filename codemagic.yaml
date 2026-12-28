@@ -4,17 +4,12 @@ workflows:
     max_build_duration: 20
     instance_type: mac_mini_m2
     environment:
-      xcode: latest
+      xcode: 16.4
     scripts:
-      - name: Show Xcode version & ensure Metal Toolchain
+      - name: Show Xcode & Metal version
         script: |
           set -euo pipefail
           xcodebuild -version
-          if ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1; then
-            echo "Metal Toolchain missing — downloading official component..."
-            sudo xcodebuild -runFirstLaunch || true
-            xcodebuild -downloadComponent MetalToolchain || sudo xcodebuild -downloadComponent MetalToolchain
-          fi
           xcrun -sdk iphoneos metal --version
       - name: Verify Metal shader compilation
         script: |
