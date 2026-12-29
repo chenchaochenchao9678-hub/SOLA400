@@ -255,6 +255,63 @@ struct LightTableView: View {
     }
 }
 
+/// 单通道防积压实时预览调度器：无论拨盘/HSL 滑块拖动多快，始终只执行最新一帧且绝不重复跑 Vision 人脸检测
+final class PreviewRenderCoordinator: ObservableObject {
+    private let queue = DispatchQueue(label: "com.sola400.darkroom.preview", qos: .userInteractive)
+    private let lock = NSLock()
+    private var isRendering = false
+    private var pending: (CGImage, FilmRecipe, Bool, (FaceUniforms, Int32)?)?
+    private var onImage: ((UIImage) -> Void)?
+
+    func schedule(
+        previewCG: CGImage,
+        recipe: FilmRecipe,
+        compareOriginal: Bool,
+        cachedFaces: (FaceUniforms, Int32)?,
+        completion: @escaping (UIImage) -> Void
+    ) {
+        lock.lock()
+        pending = (previewCG, recipe, compareOriginal, cachedFaces)
+        onImage = completion
+        let shouldStart = !isRendering
+        if shouldStart { isRendering = true }
+        lock.unlock()
+
+        if shouldStart {
+            queue.async { [weak self] in
+                self?.drainLoop()
+            }
+        }
+    }
+
+    private func drainLoop() {
+        while true {
+            lock.lock()
+            guard let job = pending else {
+                isRendering = false
+                lock.unlock()
+                return
+            }
+            let cb = onImage
+            pending = nil
+            lock.unlock()
+
+            let (cg, rec, cmp, faces) = job
+            if let img = MetalFilmEngine.shared.renderStill(
+                cgImage: cg,
+                recipe: rec,
+                maxDimension: 1080,
+                compareOriginal: cmp,
+                cachedFaces: faces
+            ) {
+                DispatchQueue.main.async {
+                    cb?(img)
+                }
+            }
+        }
+    }
+}
+
 // MARK: - 单张底片暗房二次无损冲洗页
 struct PhotoDarkroomDetailView: View {
     let photo: DevelopedPhoto
@@ -265,10 +322,13 @@ struct PhotoDarkroomDetailView: View {
     @State private var selectedParam: DialParameter = .exposure
     @State private var editTab: Int = 0 // 0 = 基础拨盘, 1 = HSL 分色
     @State private var originalCG: CGImage?
+    @State private var previewCG: CGImage?
+    @State private var cachedFaces: (FaceUniforms, Int32)?
     @State private var previewImage: UIImage?
     @State private var comparingOriginal: Bool = false
     @State private var showLUTImporter: Bool = false
     @State private var toastMsg: String?
+    @StateObject private var renderCoordinator = PreviewRenderCoordinator()
 
     init(photo: DevelopedPhoto) {
         self.photo = photo
@@ -577,9 +637,13 @@ struct PhotoDarkroomDetailView: View {
         .onAppear {
             previewImage = store.loadDevelopedImage(for: photo)
             DispatchQueue.global(qos: .userInitiated).async {
-                let cg = store.loadOriginalCGImage(for: photo)
+                guard let cg = store.loadOriginalCGImage(for: photo) else { return }
+                let fastPreviewCG = MetalFilmEngine.shared.downsampleCGImage(cg, maxDimension: 1080)
+                let faces = MetalFilmEngine.shared.detectFaceEllipses(in: fastPreviewCG)
                 DispatchQueue.main.async {
                     self.originalCG = cg
+                    self.previewCG = fastPreviewCG
+                    self.cachedFaces = faces
                 }
             }
         }
@@ -621,23 +685,26 @@ struct PhotoDarkroomDetailView: View {
     }
 
     private func rerenderPreview() {
-        guard let cg = originalCG else { return }
+        guard let cg = previewCG ?? originalCG else { return }
         let curRecipe = recipe
         let cmp = comparingOriginal
-        DispatchQueue.global(qos: .userInteractive).async {
-            if let img = MetalFilmEngine.shared.renderStill(cgImage: cg, recipe: curRecipe, maxDimension: 1400, compareOriginal: cmp) {
-                DispatchQueue.main.async {
-                    self.previewImage = img
-                }
-            }
+        let faces = cachedFaces
+        renderCoordinator.schedule(
+            previewCG: cg,
+            recipe: curRecipe,
+            compareOriginal: cmp,
+            cachedFaces: faces
+        ) { img in
+            self.previewImage = img
         }
     }
 
     private func saveCurrentRecipe() {
         guard let cg = originalCG else { return }
         let curRecipe = recipe
+        let faces = cachedFaces
         DispatchQueue.global(qos: .userInitiated).async {
-            if let full = MetalFilmEngine.shared.renderStill(cgImage: cg, recipe: curRecipe, maxDimension: 3600) {
+            if let full = MetalFilmEngine.shared.renderStill(cgImage: cg, recipe: curRecipe, maxDimension: 3600, cachedFaces: faces) {
                 DispatchQueue.main.async {
                     store.updateRedeveloped(photoID: photo.id, newRecipe: curRecipe, renderedImage: full)
                 }
@@ -648,8 +715,9 @@ struct PhotoDarkroomDetailView: View {
     private func exportFullRes() {
         guard let cg = originalCG else { return }
         let curRecipe = recipe
+        let faces = cachedFaces
         DispatchQueue.global(qos: .userInitiated).async {
-            guard let full = MetalFilmEngine.shared.renderStill(cgImage: cg, recipe: curRecipe, maxDimension: 4096) else { return }
+            guard let full = MetalFilmEngine.shared.renderStill(cgImage: cg, recipe: curRecipe, maxDimension: 4096, cachedFaces: faces) else { return }
             store.saveToSystemPhotoLibrary(image: full) { ok in
                 Taptic.success()
                 toastMsg = ok ? "高清成片已保存到系统相册" : "请在设置中允许写入相册"

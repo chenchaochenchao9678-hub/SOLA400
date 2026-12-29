@@ -7,17 +7,43 @@ final class LiveMetalBridge: NSObject, MTKViewDelegate, ObservableObject {
     var recipe: FilmRecipe = FilmStock.sola400.defaultRecipe
     private var latestBuffer: CVPixelBuffer?
     private var latestIsFront: Bool = false
+    private var drawScheduled: Bool = false
     private let lock = NSLock()
 
     func updateFrame(_ pb: CVPixelBuffer, isFront: Bool) {
         lock.lock()
         latestBuffer = pb
         latestIsFront = isFront
+        let shouldSchedule = !drawScheduled
+        if shouldSchedule { drawScheduled = true }
         lock.unlock()
 
-        DispatchQueue.main.async { [weak self] in
-            self?.mtkView?.draw()
+        if shouldSchedule {
+            DispatchQueue.main.async { [weak self] in
+                self?.performCoalescedDraw()
+            }
         }
+    }
+
+    func requestImmediateRedraw() {
+        lock.lock()
+        let hasBuf = (latestBuffer != nil)
+        let shouldSchedule = hasBuf && !drawScheduled
+        if shouldSchedule { drawScheduled = true }
+        lock.unlock()
+
+        if shouldSchedule {
+            DispatchQueue.main.async { [weak self] in
+                self?.performCoalescedDraw()
+            }
+        }
+    }
+
+    private func performCoalescedDraw() {
+        lock.lock()
+        drawScheduled = false
+        lock.unlock()
+        mtkView?.draw()
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -59,8 +85,12 @@ struct MetalPreviewView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: MTKView, context: Context) {
+        let changed = (bridge.recipe != recipe)
         bridge.recipe = recipe
         context.coordinator.onTapPoint = onTapPoint
+        if changed {
+            bridge.requestImmediateRedraw()
+        }
     }
 
     func makeCoordinator() -> Coordinator {

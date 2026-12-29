@@ -25,7 +25,7 @@ struct FilmUniforms {
     var customLutStack: Int32
     var hasHsl: Int32
     var faceCount: Int32
-    var _pad0: Int32
+    var isLivePreview: Int32
     var resolution: SIMD2<Float>
     var blurDir: SIMD2<Float>
 }
@@ -255,7 +255,7 @@ final class MetalFilmEngine {
         return round(ev / 0.05) * 0.05
     }
 
-    private func detectFaceEllipses(in cgImage: CGImage) -> (FaceUniforms, Int32) {
+    func detectFaceEllipses(in cgImage: CGImage) -> (FaceUniforms, Int32) {
         let zero = SIMD4<Float>(0, 0, 0.01, 0.01)
         var arr = [zero, zero, zero, zero]
         var count: Int32 = 0
@@ -278,7 +278,28 @@ final class MetalFilmEngine {
         return (FaceUniforms(f0: arr[0], f1: arr[1], f2: arr[2], f3: arr[3]), count)
     }
 
-    private func makeUniforms(recipe: FilmRecipe, w: Int, h: Int, hasCustomLut: Bool, faceCount: Int32 = 0, compare: Bool = false, negative: Bool = false) -> FilmUniforms {
+    func downsampleCGImage(_ cgImage: CGImage, maxDimension: Int) -> CGImage {
+        let natW = cgImage.width
+        let natH = cgImage.height
+        let scale = min(1.0, Double(maxDimension) / Double(max(natW, natH)))
+        if scale >= 0.99 { return cgImage }
+        let w = max(1, Int(round(Double(natW) * scale)))
+        let h = max(1, Int(round(Double(natH) * scale)))
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return cgImage }
+        ctx.interpolationQuality = .high
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage() ?? cgImage
+    }
+
+    private func makeUniforms(recipe: FilmRecipe, w: Int, h: Int, hasCustomLut: Bool, faceCount: Int32 = 0, isLivePreview: Bool = false, compare: Bool = false, negative: Bool = false) -> FilmUniforms {
         FilmUniforms(
             exposure: recipe.exposure,
             temp: recipe.temp / 100.0,
@@ -297,7 +318,7 @@ final class MetalFilmEngine {
             customLutStack: recipe.customLUTStackWithFilm ? 1 : 0,
             hasHsl: recipe.hsl.isNeutral ? 0 : 1,
             faceCount: faceCount,
-            _pad0: 0,
+            isLivePreview: isLivePreview ? 1 : 0,
             resolution: SIMD2<Float>(Float(w), Float(h)),
             blurDir: SIMD2<Float>(0, 0)
         )
@@ -353,12 +374,13 @@ final class MetalFilmEngine {
             f3: SIMD4<Float>(0, 0, 0.01, 0.01)
         ),
         faceCount: Int32 = 0,
+        isLivePreview: Bool = false,
         compare: Bool,
         negative: Bool
     ) {
         guard let enc = cmd.makeComputeCommandEncoder() else { return }
         let customTex = resolveCustomLUT(filename: recipe.customLUTFilename)
-        var u = makeUniforms(recipe: recipe, w: dstTex.width, h: dstTex.height, hasCustomLut: customTex != nil, faceCount: faceCount, compare: compare, negative: negative)
+        var u = makeUniforms(recipe: recipe, w: dstTex.width, h: dstTex.height, hasCustomLut: customTex != nil, faceCount: faceCount, isLivePreview: isLivePreview, compare: compare, negative: negative)
 
         if !compare && !negative {
             // Pass 1: Bright pass
@@ -423,7 +445,7 @@ final class MetalFilmEngine {
               let halA = ensureTexture(&liveHalA, width: bw, height: bh, format: .rgba8Unorm),
               let halB = ensureTexture(&liveHalB, width: bw, height: bh, format: .rgba8Unorm) else { return }
 
-        encodeFilmPasses(cmd: cmd, srcTex: srcTex, halA: halA, halB: halB, dstTex: outTex, recipe: recipe, compare: false, negative: false)
+        encodeFilmPasses(cmd: cmd, srcTex: srcTex, halA: halA, halB: halB, dstTex: outTex, recipe: recipe, isLivePreview: true, compare: false, negative: false)
 
         // Aspect-fill blit into MTKView drawable
         let viewAspect = Float(view.drawableSize.width / max(1, view.drawableSize.height))
@@ -458,7 +480,8 @@ final class MetalFilmEngine {
         recipe: FilmRecipe,
         maxDimension: Int = 3600,
         compareOriginal: Bool = false,
-        negativeMode: Bool = false
+        negativeMode: Bool = false,
+        cachedFaces: (FaceUniforms, Int32)? = nil
     ) -> UIImage? {
         let natW = cgImage.width
         let natH = cgImage.height
@@ -500,16 +523,25 @@ final class MetalFilmEngine {
               let dstTex = device.makeTexture(descriptor: dstDesc),
               let cmd = commandQueue.makeCommandBuffer() else { return nil }
 
-        let (faceU, faceCount): (FaceUniforms, Int32) = (!compareOriginal && !negativeMode)
-            ? detectFaceEllipses(in: cgImage)
-            : (FaceUniforms(
+        let (faceU, faceCount): (FaceUniforms, Int32)
+        if let cached = cachedFaces {
+            faceU = cached.0
+            faceCount = cached.1
+        } else if !compareOriginal && !negativeMode {
+            let detected = detectFaceEllipses(in: cgImage)
+            faceU = detected.0
+            faceCount = detected.1
+        } else {
+            faceU = FaceUniforms(
                 f0: SIMD4<Float>(0, 0, 0.01, 0.01),
                 f1: SIMD4<Float>(0, 0, 0.01, 0.01),
                 f2: SIMD4<Float>(0, 0, 0.01, 0.01),
                 f3: SIMD4<Float>(0, 0, 0.01, 0.01)
-            ), 0)
+            )
+            faceCount = 0
+        }
 
-        encodeFilmPasses(cmd: cmd, srcTex: srcTex, halA: halA, halB: halB, dstTex: dstTex, recipe: recipe, faces: faceU, faceCount: faceCount, compare: compareOriginal, negative: negativeMode)
+        encodeFilmPasses(cmd: cmd, srcTex: srcTex, halA: halA, halB: halB, dstTex: dstTex, recipe: recipe, faces: faceU, faceCount: faceCount, isLivePreview: false, compare: compareOriginal, negative: negativeMode)
         cmd.commit()
         cmd.waitUntilCompleted()
 

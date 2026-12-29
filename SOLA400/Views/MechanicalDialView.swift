@@ -163,8 +163,10 @@ struct HSLEditorView: View {
         Binding<Float>(
             get: { hsl[selectedChannel][keyPath: keyPath] },
             set: { newVal in
+                let rounded = round(newVal)
                 var adj = hsl[selectedChannel]
-                adj[keyPath: keyPath] = round(newVal)
+                if adj[keyPath: keyPath] == rounded { return }
+                adj[keyPath: keyPath] = rounded
                 hsl[selectedChannel] = adj
                 onChanged?()
             }
