@@ -9,6 +9,11 @@ final class DarkroomStore: ObservableObject {
     @Published var photos: [DevelopedPhoto] = []
     @Published var customLUTs: [CustomLUT] = []
     @Published var autoSaveToPhotos: Bool = true
+    @Published var developSpeed: DevelopRitualSpeed = .slow {
+        didSet {
+            UserDefaults.standard.set(developSpeed.rawValue, forKey: "sola400.developSpeed")
+        }
+    }
 
     private let fm = FileManager.default
     private let rollDir: URL
@@ -25,6 +30,10 @@ final class DarkroomStore: ObservableObject {
         lutIndexURL = lutDir.appendingPathComponent("luts_index.json")
         try? fm.createDirectory(at: rollDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: lutDir, withIntermediateDirectories: true)
+        if let savedSpeed = UserDefaults.standard.string(forKey: "sola400.developSpeed"),
+           let parsed = DevelopRitualSpeed(rawValue: savedSpeed) {
+            developSpeed = parsed
+        }
         loadIndex()
         loadLUTIndex()
     }
@@ -82,10 +91,11 @@ final class DarkroomStore: ObservableObject {
                 }
             }
 
-            // 2. Darkroom auto-metering (when user left exposure at 0.0 and enabled auto-metering)
+            // 2. Darkroom auto-metering (when user left exposure at 0.0 and is in SOLA 400 stock, not pure custom LUT)
             var finalRecipe = baseRecipe
             let autoEV = engine.computeAutoPrintEV(cgImage: originalCG)
-            if applyAutoMetering && baseRecipe.stock == .sola400 && abs(baseRecipe.exposure) < 0.01 {
+            let isPureCustomLUT = (baseRecipe.customLUTFilename != nil && !baseRecipe.customLUTStackWithFilm)
+            if applyAutoMetering && !isPureCustomLUT && baseRecipe.stock == .sola400 && abs(baseRecipe.exposure) < 0.01 {
                 finalRecipe.exposure = autoEV
             }
 

@@ -263,6 +263,7 @@ struct PhotoDarkroomDetailView: View {
 
     @State private var recipe: FilmRecipe
     @State private var selectedParam: DialParameter = .exposure
+    @State private var editTab: Int = 0 // 0 = 基础拨盘, 1 = HSL 分色
     @State private var originalCG: CGImage?
     @State private var previewImage: UIImage?
     @State private var comparingOriginal: Bool = false
@@ -393,7 +394,12 @@ struct PhotoDarkroomDetailView: View {
                             ForEach(store.customLUTs) { lut in
                                 let isSel = (recipe.customLUTFilename == lut.filename)
                                 Button {
-                                    recipe.customLUTFilename = isSel ? nil : lut.filename
+                                    if isSel {
+                                        recipe.customLUTFilename = nil
+                                    } else {
+                                        recipe.customLUTFilename = lut.filename
+                                        recipe.customLUTStackWithFilm = false
+                                    }
                                     Taptic.tick()
                                     rerenderPreview()
                                     saveCurrentRecipe()
@@ -403,12 +409,24 @@ struct PhotoDarkroomDetailView: View {
                                             .font(.system(size: 10))
                                         Text(lut.name)
                                             .font(.system(size: 12, weight: .bold))
+                                        if isSel {
+                                            Text(recipe.customLUTStackWithFilm ? "叠加" : "独立")
+                                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                                .opacity(0.75)
+                                        }
                                     }
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
                                     .background(isSel ? SolaTheme.kodakYellow : Color.white.opacity(0.12))
                                     .foregroundColor(isSel ? SolaTheme.inkDark : .white)
                                     .clipShape(Capsule())
+                                }
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        deleteCustomLUTInDetail(lut)
+                                    } label: {
+                                        Label("删除此 LUT", systemImage: "trash")
+                                    }
                                 }
                             }
 
@@ -432,11 +450,27 @@ struct PhotoDarkroomDetailView: View {
                         }
                     }
 
-                    if recipe.customLUTFilename != nil {
-                        HStack(spacing: 10) {
-                            Text("LUT 强度")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(.white.opacity(0.75))
+                    if let fn = recipe.customLUTFilename,
+                       let curLUT = store.customLUTs.first(where: { $0.filename == fn }) {
+                        HStack(spacing: 8) {
+                            Button {
+                                recipe.customLUTStackWithFilm.toggle()
+                                Taptic.tick()
+                                rerenderPreview()
+                                saveCurrentRecipe()
+                            } label: {
+                                Text(recipe.customLUTStackWithFilm ? "叠加胶片" : "独立 LUT")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 5)
+                                    .background(recipe.customLUTStackWithFilm ? Color.white.opacity(0.14) : SolaTheme.kodakYellow.opacity(0.24))
+                                    .foregroundColor(recipe.customLUTStackWithFilm ? .white : SolaTheme.kodakYellow)
+                                    .overlay(
+                                        Capsule().stroke(recipe.customLUTStackWithFilm ? Color.white.opacity(0.22) : SolaTheme.kodakYellow, lineWidth: 1)
+                                    )
+                                    .clipShape(Capsule())
+                            }
+
                             Slider(value: $recipe.customLUTIntensity, in: 0.0...1.0, onEditingChanged: { editing in
                                 if !editing { saveCurrentRecipe() }
                             })
@@ -444,19 +478,46 @@ struct PhotoDarkroomDetailView: View {
                             .onChange(of: recipe.customLUTIntensity) { _ in
                                 rerenderPreview()
                             }
+
                             Text("\(Int(round(recipe.customLUTIntensity * 100)))%")
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundColor(SolaTheme.kodakYellow)
-                                .frame(width: 38, alignment: .trailing)
+                                .frame(width: 36, alignment: .trailing)
+
+                            Button {
+                                deleteCustomLUTInDetail(curLUT)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Color(red: 1.0, green: 0.42, blue: 0.38))
+                                    .padding(6)
+                                    .background(Color.white.opacity(0.08))
+                                    .clipShape(Circle())
+                            }
                         }
                     }
 
-                    MechanicalDialView(
-                        recipe: $recipe,
-                        selectedParam: $selectedParam,
-                        onChanged: { rerenderPreview() },
-                        onDragEnded: { saveCurrentRecipe() }
-                    )
+                    // 基础拨盘 / HSL 分色 双标签切换
+                    HStack(spacing: 6) {
+                        detailTabPill(title: "基础拨盘", idx: 0, showDot: false)
+                        detailTabPill(title: "HSL 分色", idx: 1, showDot: !recipe.hsl.isNeutral)
+                        Spacer()
+                    }
+
+                    if editTab == 0 {
+                        MechanicalDialView(
+                            recipe: $recipe,
+                            selectedParam: $selectedParam,
+                            onChanged: { rerenderPreview() },
+                            onDragEnded: { saveCurrentRecipe() }
+                        )
+                    } else {
+                        HSLEditorView(
+                            hsl: $recipe.hsl,
+                            onChanged: { rerenderPreview() },
+                            onDragEnded: { saveCurrentRecipe() }
+                        )
+                    }
 
                     HStack {
                         Text("长按画面可随时对比原图")
@@ -501,10 +562,11 @@ struct PhotoDarkroomDetailView: View {
                     let imported = try store.importCubeLUT(from: url)
                     recipe.customLUTFilename = imported.filename
                     recipe.customLUTIntensity = 0.85
+                    recipe.customLUTStackWithFilm = false
                     Taptic.success()
                     rerenderPreview()
                     saveCurrentRecipe()
-                    toastMsg = "已导入 LUT：\(imported.name)"
+                    toastMsg = "已导入独立 LUT：\(imported.name)"
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { toastMsg = nil }
                 } catch {
                     toastMsg = "导入失败：\(error.localizedDescription)"
@@ -521,6 +583,41 @@ struct PhotoDarkroomDetailView: View {
                 }
             }
         }
+    }
+
+    private func detailTabPill(title: String, idx: Int, showDot: Bool) -> some View {
+        let isSel = (editTab == idx)
+        return Button {
+            editTab = idx
+            Taptic.tick()
+        } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                if showDot {
+                    Circle()
+                        .fill(isSel ? SolaTheme.inkDark : SolaTheme.kodakYellow)
+                        .frame(width: 5, height: 5)
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(isSel ? SolaTheme.kodakYellow : Color.white.opacity(0.08))
+            .foregroundColor(isSel ? SolaTheme.inkDark : .white.opacity(0.75))
+            .clipShape(Capsule())
+        }
+    }
+
+    private func deleteCustomLUTInDetail(_ lut: CustomLUT) {
+        if recipe.customLUTFilename == lut.filename {
+            recipe.customLUTFilename = nil
+        }
+        store.deleteCustomLUT(lut)
+        Taptic.tap()
+        rerenderPreview()
+        saveCurrentRecipe()
+        toastMsg = "已删除 LUT：\(lut.name)"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { toastMsg = nil }
     }
 
     private func rerenderPreview() {

@@ -21,8 +21,21 @@ struct FilmUniforms {
     var customLutIntensity: Float
     var compareOriginal: Int32
     var negativeMode: Int32
+    var customLutStack: Int32
+    var hasHsl: Int32
     var resolution: SIMD2<Float>
     var blurDir: SIMD2<Float>
+}
+
+struct HSLUniforms {
+    var c0: SIMD4<Float>
+    var c1: SIMD4<Float>
+    var c2: SIMD4<Float>
+    var c3: SIMD4<Float>
+    var c4: SIMD4<Float>
+    var c5: SIMD4<Float>
+    var c6: SIMD4<Float>
+    var c7: SIMD4<Float>
 }
 
 struct BlitUniforms {
@@ -186,7 +199,9 @@ final class MetalFilmEngine {
         self.hasLumiLut = true
     }
 
-    // Exact port of verified 4-scene darkroom auto-metering (Cow 0.0 / Portrait -0.15 / Sakura +0.65 / Sunset +3.75)
+    // Safe 9-scene calibrated darkroom print metering:
+    // Normal daylight / indoor portraits stay at 0.0 EV (never blow out faces or wash out darks).
+    // Only genuinely underexposed dusk/night photos receive automatic print lift.
     func computeAutoPrintEV(cgImage: CGImage) -> Float {
         let sw = 96
         let sh = max(1, Int(round(Double(cgImage.height) * Double(sw) / Double(max(1, cgImage.width)))))
@@ -212,14 +227,17 @@ final class MetalFilmEngine {
             lumas[i] = 0.299 * r + 0.587 * g + 0.114 * b
         }
         lumas.sort()
-        let p10 = lumas[min(n - 1, Int(Float(n) * 0.10))]
+        let p50 = lumas[min(n - 1, Int(Float(n) * 0.50))]
         let p98 = lumas[min(n - 1, Int(Float(n) * 0.98))]
         if p98 < 0.08 { return 0.0 }
 
-        let hlLum = -2.2 * log2(max(0.15, p98) / 0.96)
-        var ev = 1.42 * hlLum - 2.60 * (p10 - 0.16)
-        if abs(ev) < 0.14 { ev = 0.0 }
-        ev = max(-0.8, min(3.75, ev))
+        var ev: Float = 0.0
+        if p98 < 0.58 && p50 < 0.14 {
+            ev = -1.65 * log2(max(0.15, p98) / 0.80)
+            ev = max(0.0, min(2.40, ev))
+        } else if p50 > 0.52 && p98 > 0.88 {
+            ev = -0.25
+        }
         return round(ev / 0.05) * 0.05
     }
 
@@ -239,8 +257,26 @@ final class MetalFilmEngine {
             customLutIntensity: recipe.customLUTIntensity,
             compareOriginal: compare ? 1 : 0,
             negativeMode: negative ? 1 : 0,
+            customLutStack: recipe.customLUTStackWithFilm ? 1 : 0,
+            hasHsl: recipe.hsl.isNeutral ? 0 : 1,
             resolution: SIMD2<Float>(Float(w), Float(h)),
             blurDir: SIMD2<Float>(0, 0)
+        )
+    }
+
+    private func makeHSLUniforms(from hsl: HSLSettings) -> HSLUniforms {
+        func pack(_ a: HSLAdjustment) -> SIMD4<Float> {
+            SIMD4<Float>(a.hue / 100.0, a.saturation / 100.0, a.luminance / 100.0, 0.0)
+        }
+        return HSLUniforms(
+            c0: pack(hsl.red),
+            c1: pack(hsl.orange),
+            c2: pack(hsl.yellow),
+            c3: pack(hsl.green),
+            c4: pack(hsl.cyan),
+            c5: pack(hsl.blue),
+            c6: pack(hsl.purple),
+            c7: pack(hsl.magenta)
         )
     }
 
@@ -301,12 +337,14 @@ final class MetalFilmEngine {
         }
 
         // Pass 4: Film Develop
+        var hslU = makeHSLUniforms(from: recipe.hsl)
         enc.setTexture(srcTex, index: 0)
         enc.setTexture(halA, index: 1)
         enc.setTexture(lumiLutTexture ?? dummyLutTexture, index: 2)
         enc.setTexture(customTex ?? dummyLutTexture, index: 3)
         enc.setTexture(dstTex, index: 4)
         enc.setBytes(&u, length: MemoryLayout<FilmUniforms>.stride, index: 0)
+        enc.setBytes(&hslU, length: MemoryLayout<HSLUniforms>.stride, index: 1)
         dispatch(encoder: enc, pipeline: filmPipeline, width: dstTex.width, height: dstTex.height)
         enc.endEncoding()
     }

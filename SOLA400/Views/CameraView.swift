@@ -8,6 +8,7 @@ struct CameraView: View {
     @StateObject private var bridge = LiveMetalBridge()
     @State private var recipe: FilmRecipe = FilmStock.sola400.defaultRecipe
     @State private var selectedParam: DialParameter = .exposure
+    @State private var drawerTab: Int = 0 // 0 = 基础拨盘, 1 = HSL 分色
     @State private var showDialDrawer: Bool = false
     @State private var showLightTable: Bool = false
     @State private var showSettings: Bool = false
@@ -75,7 +76,8 @@ struct CameraView: View {
                     negativeImage: neg,
                     developedImage: devFinished,
                     frameCode: devFrameCode,
-                    stockName: recipe.stock.displayName
+                    stockName: activeDisplayTitle,
+                    speed: store.developSpeed
                 ) {
                     showDeveloping = false
                     devNegative = nil
@@ -118,8 +120,9 @@ struct CameraView: View {
                     let imported = try store.importCubeLUT(from: url)
                     recipe.customLUTFilename = imported.filename
                     recipe.customLUTIntensity = 0.85
+                    recipe.customLUTStackWithFilm = false
                     Taptic.success()
-                    flashLUTToast("已导入并启用 LUT：\(imported.name)")
+                    flashLUTToast("已导入独立 LUT：\(imported.name)")
                 } catch {
                     flashLUTToast("导入失败：\(error.localizedDescription)")
                 }
@@ -148,13 +151,26 @@ struct CameraView: View {
         }
     }
 
+    private var activeCustomLUT: CustomLUT? {
+        guard let fn = recipe.customLUTFilename else { return nil }
+        return store.customLUTs.first { $0.filename == fn }
+    }
+
+    private var activeDisplayTitle: String {
+        if let lut = activeCustomLUT, !recipe.customLUTStackWithFilm {
+            return lut.name
+        }
+        return recipe.stock.displayName
+    }
+
     // MARK: - 顶部米白机身栏
     private var topBar: some View {
         HStack {
             HStack(spacing: 8) {
-                Text(recipe.stock.displayName)
+                Text(activeDisplayTitle)
                     .font(.system(size: 25, weight: .medium, design: .rounded))
                     .tracking(0.8)
+                    .lineLimit(1)
                     .foregroundColor(SolaTheme.inkDark)
             }
             .onTapGesture {
@@ -558,7 +574,7 @@ struct CameraView: View {
                         }
                     }
 
-                    // 已导入的自定义 .cube LUT
+                    // 已导入的自定义 .cube LUT（默认独立纯 LUT 模式，长按可删除）
                     ForEach(store.customLUTs) { lut in
                         let isSel = (recipe.customLUTFilename == lut.filename)
                         Button {
@@ -566,6 +582,7 @@ struct CameraView: View {
                                 recipe.customLUTFilename = nil
                             } else {
                                 recipe.customLUTFilename = lut.filename
+                                recipe.customLUTStackWithFilm = false
                             }
                             Taptic.tick()
                         } label: {
@@ -575,7 +592,7 @@ struct CameraView: View {
                                 Text(lut.name)
                                     .font(.system(size: 12, weight: .bold))
                                     .lineLimit(1)
-                                Text("LUT")
+                                Text(isSel ? (recipe.customLUTStackWithFilm ? "叠加" : "独立") : "LUT")
                                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                                     .opacity(0.75)
                             }
@@ -585,26 +602,69 @@ struct CameraView: View {
                             .foregroundColor(isSel ? SolaTheme.inkDark : .white.opacity(0.9))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                deleteCustomLUTFromCamera(lut)
+                            } label: {
+                                Label("删除此 LUT", systemImage: "trash")
+                            }
+                        }
                     }
                 }
             }
 
-            // 若当前启用了自定义 LUT，显示强度微调条
-            if recipe.customLUTFilename != nil {
-                HStack(spacing: 10) {
-                    Text("LUT 强度")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(0.75))
+            // 若当前启用了自定义 LUT，显示：独立/叠加切换 + 强度滑块 + 一键删除按钮
+            if let curLUT = activeCustomLUT {
+                HStack(spacing: 8) {
+                    Button {
+                        recipe.customLUTStackWithFilm.toggle()
+                        Taptic.tick()
+                    } label: {
+                        Text(recipe.customLUTStackWithFilm ? "叠加胶片" : "独立 LUT")
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(recipe.customLUTStackWithFilm ? Color.white.opacity(0.14) : SolaTheme.kodakYellow.opacity(0.24))
+                            .foregroundColor(recipe.customLUTStackWithFilm ? .white : SolaTheme.kodakYellow)
+                            .overlay(
+                                Capsule().stroke(recipe.customLUTStackWithFilm ? Color.white.opacity(0.22) : SolaTheme.kodakYellow, lineWidth: 1)
+                            )
+                            .clipShape(Capsule())
+                    }
+
                     Slider(value: $recipe.customLUTIntensity, in: 0.0...1.0)
                         .tint(SolaTheme.kodakYellow)
+
                     Text("\(Int(round(recipe.customLUTIntensity * 100)))%")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundColor(SolaTheme.kodakYellow)
-                        .frame(width: 38, alignment: .trailing)
+                        .frame(width: 36, alignment: .trailing)
+
+                    Button {
+                        deleteCustomLUTFromCamera(curLUT)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Color(red: 1.0, green: 0.42, blue: 0.38))
+                            .padding(6)
+                            .background(Color.white.opacity(0.08))
+                            .clipShape(Circle())
+                    }
                 }
             }
 
-            MechanicalDialView(recipe: $recipe, selectedParam: $selectedParam)
+            // 基础拨盘 / HSL 分色 双标签切换
+            HStack(spacing: 6) {
+                drawerTabPill(title: "基础拨盘", idx: 0, showDot: false)
+                drawerTabPill(title: "HSL 分色", idx: 1, showDot: !recipe.hsl.isNeutral)
+                Spacer()
+            }
+
+            if drawerTab == 0 {
+                MechanicalDialView(recipe: $recipe, selectedParam: $selectedParam)
+            } else {
+                HSLEditorView(hsl: $recipe.hsl)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -621,6 +681,11 @@ struct CameraView: View {
         NavigationStack {
             List {
                 Section("暗房显影引擎") {
+                    Picker("冲印动画节奏", selection: $store.developSpeed) {
+                        ForEach(DevelopRitualSpeed.allCases) { speed in
+                            Text(speed.title).tag(speed)
+                        }
+                    }
                     Toggle("拍摄时启用暗房自动测光", isOn: $autoMeteringOnCapture)
                     Toggle("优先使用 Apple ProRAW 捕捉", isOn: $camera.preferProRAW)
                         .disabled(!camera.proRAWSupported)
@@ -685,6 +750,38 @@ struct CameraView: View {
     }
 
     // MARK: - 快门拍摄与显影流程
+    private func drawerTabPill(title: String, idx: Int, showDot: Bool) -> some View {
+        let isSel = (drawerTab == idx)
+        return Button {
+            drawerTab = idx
+            Taptic.tick()
+        } label: {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                if showDot {
+                    Circle()
+                        .fill(isSel ? SolaTheme.inkDark : SolaTheme.kodakYellow)
+                        .frame(width: 5, height: 5)
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(isSel ? SolaTheme.kodakYellow : Color.white.opacity(0.08))
+            .foregroundColor(isSel ? SolaTheme.inkDark : .white.opacity(0.75))
+            .clipShape(Capsule())
+        }
+    }
+
+    private func deleteCustomLUTFromCamera(_ lut: CustomLUT) {
+        if recipe.customLUTFilename == lut.filename {
+            recipe.customLUTFilename = nil
+        }
+        store.deleteCustomLUT(lut)
+        Taptic.tap()
+        flashLUTToast("已删除 LUT：\(lut.name)")
+    }
+
     private func flashLUTToast(_ msg: String) {
         withAnimation { lutToast = msg }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {

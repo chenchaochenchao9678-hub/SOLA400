@@ -53,7 +53,7 @@ enum FilmStock: String, CaseIterable, Codable, Identifiable {
     var defaultRecipe: FilmRecipe {
         switch self {
         case .sola400:
-            return FilmRecipe(stock: .sola400, exposure: 0.0, temp: 0, tint: 0, highlight: 50, skin: 32, halation: 18, grain: 30, contrast: 0)
+            return FilmRecipe(stock: .sola400, exposure: 0.0, temp: 0, tint: 0, highlight: 50, skin: 0, halation: 18, grain: 30, contrast: 0)
         case .amber200:
             return FilmRecipe(stock: .amber200, exposure: 0.08, temp: 16, tint: 0, highlight: 42, skin: 12, halation: 35, grain: 28, contrast: 18)
         case .night800:
@@ -74,18 +74,205 @@ struct CustomLUT: Identifiable, Codable, Equatable {
     let createdAt: Date
 }
 
+enum DevelopRitualSpeed: String, CaseIterable, Codable, Identifiable {
+    case slow     = "slow"
+    case standard = "standard"
+    case fast     = "fast"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .slow:     return "仪式感慢速"
+        case .standard: return "标准"
+        case .fast:     return "极速"
+        }
+    }
+
+    var negativeHoldSeconds: Double {
+        switch self {
+        case .slow:     return 0.85
+        case .standard: return 0.45
+        case .fast:     return 0.15
+        }
+    }
+
+    var waveDurationSeconds: Double {
+        switch self {
+        case .slow:     return 1.65
+        case .standard: return 1.00
+        case .fast:     return 0.55
+        }
+    }
+
+    var finishHoldSeconds: Double {
+        switch self {
+        case .slow:     return 0.75
+        case .standard: return 0.40
+        case .fast:     return 0.20
+        }
+    }
+}
+
+enum HSLChannel: Int, CaseIterable, Identifiable {
+    case red = 0, orange, yellow, green, cyan, blue, purple, magenta
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .red:     return "红"
+        case .orange:  return "橙"
+        case .yellow:  return "黄"
+        case .green:   return "绿"
+        case .cyan:    return "青"
+        case .blue:    return "蓝"
+        case .purple:  return "紫"
+        case .magenta: return "粉"
+        }
+    }
+
+    var swatchColor: Color {
+        switch self {
+        case .red:     return Color(red: 0.92, green: 0.28, blue: 0.26)
+        case .orange:  return Color(red: 0.96, green: 0.56, blue: 0.20)
+        case .yellow:  return Color(red: 0.96, green: 0.80, blue: 0.18)
+        case .green:   return Color(red: 0.30, green: 0.76, blue: 0.38)
+        case .cyan:    return Color(red: 0.22, green: 0.76, blue: 0.84)
+        case .blue:    return Color(red: 0.26, green: 0.52, blue: 0.95)
+        case .purple:  return Color(red: 0.62, green: 0.38, blue: 0.92)
+        case .magenta: return Color(red: 0.92, green: 0.34, blue: 0.68)
+        }
+    }
+}
+
+struct HSLAdjustment: Codable, Equatable {
+    var hue: Float = 0.0        // -100 ... +100
+    var saturation: Float = 0.0 // -100 ... +100
+    var luminance: Float = 0.0  // -100 ... +100
+
+    var isNeutral: Bool {
+        abs(hue) < 0.5 && abs(saturation) < 0.5 && abs(luminance) < 0.5
+    }
+}
+
+struct HSLSettings: Codable, Equatable {
+    var red     = HSLAdjustment()
+    var orange  = HSLAdjustment()
+    var yellow  = HSLAdjustment()
+    var green   = HSLAdjustment()
+    var cyan    = HSLAdjustment()
+    var blue    = HSLAdjustment()
+    var purple  = HSLAdjustment()
+    var magenta = HSLAdjustment()
+
+    var isNeutral: Bool {
+        red.isNeutral && orange.isNeutral && yellow.isNeutral && green.isNeutral
+            && cyan.isNeutral && blue.isNeutral && purple.isNeutral && magenta.isNeutral
+    }
+
+    subscript(channel: HSLChannel) -> HSLAdjustment {
+        get {
+            switch channel {
+            case .red:     return red
+            case .orange:  return orange
+            case .yellow:  return yellow
+            case .green:   return green
+            case .cyan:    return cyan
+            case .blue:    return blue
+            case .purple:  return purple
+            case .magenta: return magenta
+            }
+        }
+        set {
+            switch channel {
+            case .red:     red = newValue
+            case .orange:  orange = newValue
+            case .yellow:  yellow = newValue
+            case .green:   green = newValue
+            case .cyan:    cyan = newValue
+            case .blue:    blue = newValue
+            case .purple:  purple = newValue
+            case .magenta: magenta = newValue
+            }
+        }
+    }
+
+    mutating func reset(channel: HSLChannel) {
+        self[channel] = HSLAdjustment()
+    }
+
+    mutating func resetAll() {
+        self = HSLSettings()
+    }
+}
+
 struct FilmRecipe: Codable, Equatable {
     var stock: FilmStock = .sola400
     var exposure: Float = 0.0      // -2.0 ... +4.0 EV
     var temp: Float = 0.0          // -100 ... +100
     var tint: Float = 0.0          // -100 ... +100
     var highlight: Float = 50.0    // 0 ... 100
-    var skin: Float = 32.0         // -100 ... +100
+    var skin: Float = 0.0          // -100 ... +100
     var halation: Float = 18.0     // 0 ... 100
     var grain: Float = 30.0        // 0 ... 100
     var contrast: Float = 0.0      // -50 ... +80
     var customLUTFilename: String? = nil
     var customLUTIntensity: Float = 0.85 // 0.0 ... 1.0
+    var customLUTStackWithFilm: Bool = false // false = 独立纯 LUT 模式；true = 叠加当前胶片
+    var hsl: HSLSettings = HSLSettings()
+
+    init(
+        stock: FilmStock = .sola400,
+        exposure: Float = 0.0,
+        temp: Float = 0.0,
+        tint: Float = 0.0,
+        highlight: Float = 50.0,
+        skin: Float = 0.0,
+        halation: Float = 18.0,
+        grain: Float = 30.0,
+        contrast: Float = 0.0,
+        customLUTFilename: String? = nil,
+        customLUTIntensity: Float = 0.85,
+        customLUTStackWithFilm: Bool = false,
+        hsl: HSLSettings = HSLSettings()
+    ) {
+        self.stock = stock
+        self.exposure = exposure
+        self.temp = temp
+        self.tint = tint
+        self.highlight = highlight
+        self.skin = skin
+        self.halation = halation
+        self.grain = grain
+        self.contrast = contrast
+        self.customLUTFilename = customLUTFilename
+        self.customLUTIntensity = customLUTIntensity
+        self.customLUTStackWithFilm = customLUTStackWithFilm
+        self.hsl = hsl
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case stock, exposure, temp, tint, highlight, skin, halation, grain, contrast
+        case customLUTFilename, customLUTIntensity, customLUTStackWithFilm, hsl
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        stock = try c.decodeIfPresent(FilmStock.self, forKey: .stock) ?? .sola400
+        exposure = try c.decodeIfPresent(Float.self, forKey: .exposure) ?? 0.0
+        temp = try c.decodeIfPresent(Float.self, forKey: .temp) ?? 0.0
+        tint = try c.decodeIfPresent(Float.self, forKey: .tint) ?? 0.0
+        highlight = try c.decodeIfPresent(Float.self, forKey: .highlight) ?? 50.0
+        skin = try c.decodeIfPresent(Float.self, forKey: .skin) ?? 0.0
+        halation = try c.decodeIfPresent(Float.self, forKey: .halation) ?? 18.0
+        grain = try c.decodeIfPresent(Float.self, forKey: .grain) ?? 30.0
+        contrast = try c.decodeIfPresent(Float.self, forKey: .contrast) ?? 0.0
+        customLUTFilename = try c.decodeIfPresent(String.self, forKey: .customLUTFilename)
+        customLUTIntensity = try c.decodeIfPresent(Float.self, forKey: .customLUTIntensity) ?? 0.85
+        customLUTStackWithFilm = try c.decodeIfPresent(Bool.self, forKey: .customLUTStackWithFilm) ?? false
+        hsl = try c.decodeIfPresent(HSLSettings.self, forKey: .hsl) ?? HSLSettings()
+    }
 
     func value(for param: DialParameter) -> Float {
         switch param {

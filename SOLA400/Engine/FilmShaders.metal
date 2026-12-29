@@ -16,8 +16,14 @@ struct FilmUniforms {
     float customLutIntensity;
     int32_t compareOriginal;
     int32_t negativeMode;
+    int32_t customLutStack;
+    int32_t hasHsl;
     float2 resolution;
     float2 blurDir;
+};
+
+struct HSLUniforms {
+    float4 bands[8]; // .x = hue (-1..1), .y = sat (-1..1), .z = lum (-1..1), .w = unused
 };
 
 struct BlitUniforms {
@@ -183,7 +189,43 @@ kernel void blurKernel(
     outTex.write(float4(sum / norm, 1.0), gid);
 }
 
-// Pass 4: Main Negative -> Print Darkroom Emulsion Kernel (1:1 port of verified v14 pipeline)
+static inline float3 applyHSL(float3 col, constant HSLUniforms &hsl) {
+    float3 hsv = rgb2hsv(clamp(col, 0.0, 1.0));
+    float h = hsv.x;
+    float s = hsv.y;
+    float v = hsv.z;
+
+    // Protect neutral greys/whites/blacks from color tinting
+    float satMask = smoothstep(0.05, 0.18, s);
+    if (satMask <= 0.001) return col;
+
+    const float centers[8] = { 0.000, 0.083, 0.167, 0.333, 0.500, 0.639, 0.778, 0.900 };
+    const float widths[8]  = { 0.068, 0.058, 0.072, 0.105, 0.095, 0.095, 0.088, 0.078 };
+
+    float dH = 0.0;
+    float dS = 0.0;
+    float dL = 0.0;
+    float wTotal = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float w = hueWeight(h, centers[i], widths[i]);
+        dH += hsl.bands[i].x * w;
+        dS += hsl.bands[i].y * w;
+        dL += hsl.bands[i].z * w;
+        wTotal += w;
+    }
+    if (wTotal > 1.0) {
+        dH /= wTotal;
+        dS /= wTotal;
+        dL /= wTotal;
+    }
+
+    float newH = fract(h + dH * 0.125 * satMask);
+    float newS = clamp(s * (1.0 + dS * 0.85 * satMask), 0.0, 1.0);
+    float newV = clamp(v * (1.0 + dL * 0.45 * satMask), 0.0, 1.0);
+    return hsv2rgb(float3(newH, newS, newV));
+}
+
+// Pass 4: Main Negative -> Print Darkroom Emulsion Kernel (v1.1: 9-scene LUT + Pure LUT mode + 8-band HSL)
 kernel void filmDevelopKernel(
     texture2d<float, access::sample> inTex [[texture(0)]],
     texture2d<float, access::sample> halTex [[texture(1)]],
@@ -191,6 +233,7 @@ kernel void filmDevelopKernel(
     texture3d<float, access::sample> customLut [[texture(3)]],
     texture2d<float, access::write> outTex [[texture(4)]],
     constant FilmUniforms &u [[buffer(0)]],
+    constant HSLUniforms &hsl [[buffer(1)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outTex.get_width() || gid.y >= outTex.get_height()) return;
@@ -268,9 +311,28 @@ kernel void filmDevelopKernel(
     float halGain = (u.stock == 2) ? 1.12 : 0.42;
     lin += hal * u.halation * halGain;
 
-    // STAGE 2: Emulsion -> Print
+    // STAGE 2: Emulsion -> Print (or Independent Pure Custom .cube LUT mode!)
     float3 col;
-    if (u.stock == 0 && u.hasLumiLut == 1) {
+    bool pureCustomLutMode = (u.hasCustomLut == 1 && u.customLutStack == 0);
+    if (pureCustomLutMode) {
+        float3 over = max(float3(0.0), lin - float3(0.85));
+        float3 linSoft = mix(lin, float3(0.85) + float3(0.15) * (float3(1.0) - exp(-over / 0.35)), step(float3(0.85), lin));
+        float3 baseCol = linearToSrgb(linSoft);
+
+        float hlDelta = (u.highlight - 0.50) * 2.0;
+        if (abs(hlDelta) > 0.01) {
+            float lum = dot(baseCol, float3(0.2126, 0.7152, 0.0722));
+            baseCol = clamp(baseCol - float3(hlDelta * 0.09 * smoothstep(0.50, 0.95, lum)), 0.0, 1.0);
+        }
+        if (abs(u.contrast) > 0.01) {
+            baseCol = clamp((baseCol - 0.48) * (1.0 + u.contrast * 0.45) + 0.48, 0.0, 1.0);
+        }
+
+        float dim = max(2.0, float(customLut.get_width()));
+        float3 cUv = clamp(baseCol, 0.0, 1.0) * ((dim - 1.0) / dim) + (0.5 / dim);
+        float3 lutCol = customLut.sample(s, cUv).rgb;
+        col = mix(baseCol, lutCol, clamp(u.customLutIntensity, 0.0, 1.0));
+    } else if (u.stock == 0 && u.hasLumiLut == 1) {
         float3 over = max(float3(0.0), lin - float3(0.85));
         float3 linSoft = mix(lin, float3(0.85) + float3(0.15) * (float3(1.0) - exp(-over / 0.35)), step(float3(0.85), lin));
         float3 preLut = linearToSrgb(linSoft);
@@ -345,29 +407,36 @@ kernel void filmDevelopKernel(
         col = mix(col, clamp(skinAdj, 0.0, 1.0), skinMask);
     }
 
-    // Optional user-imported custom .cube 3D LUT (supports any grid size: 17 / 33 / 65)
-    if (u.hasCustomLut == 1 && u.customLutIntensity > 0.001) {
+    // Optional user-imported custom .cube 3D LUT in Stacked mode (supports any grid size: 17 / 33 / 65)
+    if (u.hasCustomLut == 1 && u.customLutStack == 1 && u.customLutIntensity > 0.001) {
         float dim = max(2.0, float(customLut.get_width()));
         float3 cUv = clamp(col, 0.0, 1.0) * ((dim - 1.0) / dim) + (0.5 / dim);
         float3 lutCol = customLut.sample(s, cUv).rgb;
         col = mix(col, lutCol, clamp(u.customLutIntensity, 0.0, 1.0));
     }
 
+    // STAGE 4: Professional 8-Channel Selective HSL Adjustment
+    if (u.hasHsl == 1) {
+        col = applyHSL(col, hsl);
+    }
+
     // Subtle organic optical vignette
     float2 centered = uv - 0.5;
-    float vigAmt = (u.stock == 0 && u.hasLumiLut == 1) ? 0.06 : 0.18;
+    float vigAmt = (pureCustomLutMode || (u.stock == 0 && u.hasLumiLut == 1)) ? 0.06 : 0.18;
     col *= (1.0 - dot(centered, centered) * vigAmt);
 
     // Paper envelope for analytic non-LUT stocks
     col = clamp(col, 0.0, 1.0);
-    if (u.stock == 1) {
-        col = float3(0.048, 0.050, 0.042) + col * (float3(0.960, 0.920, 0.855) - float3(0.048, 0.050, 0.042));
-    } else if (u.stock == 2) {
-        col = float3(0.030, 0.054, 0.068) + col * (float3(0.965, 0.945, 0.940) - float3(0.030, 0.054, 0.068));
-    } else if (u.stock == 3) {
-        col = float3(0.054, 0.070, 0.066) + col * (float3(0.950, 0.955, 0.942) - float3(0.054, 0.070, 0.066));
-    } else if (u.stock == 4) {
-        col = float3(0.046, 0.048, 0.046) + col * (float3(0.930, 0.924, 0.910) - float3(0.046, 0.048, 0.046));
+    if (!pureCustomLutMode) {
+        if (u.stock == 1) {
+            col = float3(0.048, 0.050, 0.042) + col * (float3(0.960, 0.920, 0.855) - float3(0.048, 0.050, 0.042));
+        } else if (u.stock == 2) {
+            col = float3(0.030, 0.054, 0.068) + col * (float3(0.965, 0.945, 0.940) - float3(0.030, 0.054, 0.068));
+        } else if (u.stock == 3) {
+            col = float3(0.054, 0.070, 0.066) + col * (float3(0.950, 0.955, 0.942) - float3(0.054, 0.070, 0.066));
+        } else if (u.stock == 4) {
+            col = float3(0.046, 0.048, 0.046) + col * (float3(0.930, 0.924, 0.910) - float3(0.046, 0.048, 0.046));
+        }
     }
 
     // Final native-resolution razor-fine Gaussian silver grain
