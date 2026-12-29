@@ -18,12 +18,18 @@ struct FilmUniforms {
     int32_t negativeMode;
     int32_t customLutStack;
     int32_t hasHsl;
+    int32_t faceCount;
+    int32_t _pad0;
     float2 resolution;
     float2 blurDir;
 };
 
 struct HSLUniforms {
     float4 bands[8]; // .x = hue (-1..1), .y = sat (-1..1), .z = lum (-1..1), .w = unused
+};
+
+struct FaceUniforms {
+    float4 rects[4]; // (cx, cy, rx, ry) in top-left normalized UV
 };
 
 struct BlitUniforms {
@@ -64,17 +70,15 @@ static inline float hash12(float2 p) {
 
 static inline float3 filmGrain(float2 uv, float2 res, float luma, float amount) {
     if (amount <= 0.001) return float3(0.0);
+    // Pure organic monochrome silver grain (no ugly RGB color speckles), gently scaled for lower-res imports
+    float minDim = min(res.x, res.y);
+    float resScale = clamp(minDim / 1200.0, 0.45, 1.0);
     float2 px = floor(uv * min(res, float2(2600.0)));
     float n1 = hash12(px + 1.37) + hash12(px + 19.73) + hash12(px + 61.19) - 1.5;
-    float lumNoise = n1 * 0.62;
-    float3 chromaNoise = float3(
-        hash12(px + 3.11) - 0.5,
-        hash12(px + 11.77) - 0.5,
-        hash12(px + 29.43) - 0.5
-    ) * 0.04;
-    float env = smoothstep(0.02, 0.16, luma) * (1.0 - 0.30 * smoothstep(0.84, 1.02, luma));
-    float amp = amount * 0.044 * (0.30 + 0.72 * env);
-    return (float3(lumNoise) + chromaNoise) * amp;
+    float lumNoise = n1 * 0.58;
+    float env = smoothstep(0.04, 0.20, luma) * (1.0 - 0.35 * smoothstep(0.80, 1.00, luma));
+    float amp = amount * 0.036 * resScale * (0.25 + 0.75 * env);
+    return float3(lumNoise * amp);
 }
 
 static inline float3 analogPrintCurve(float3 lin, float highlightRoll, float contrastAmt) {
@@ -225,7 +229,7 @@ static inline float3 applyHSL(float3 col, constant HSLUniforms &hsl) {
     return hsv2rgb(float3(newH, newS, newV));
 }
 
-// Pass 4: Main Negative -> Print Darkroom Emulsion Kernel (v1.1: 9-scene LUT + Pure LUT mode + 8-band HSL)
+// Pass 4: Main Negative -> Print Darkroom Emulsion Kernel (v1.2: 16-bit LUT + Crisp Acutance + Chroma Clean + Vision Face Polish + 8-band HSL)
 kernel void filmDevelopKernel(
     texture2d<float, access::sample> inTex [[texture(0)]],
     texture2d<float, access::sample> halTex [[texture(1)]],
@@ -234,6 +238,7 @@ kernel void filmDevelopKernel(
     texture2d<float, access::write> outTex [[texture(4)]],
     constant FilmUniforms &u [[buffer(0)]],
     constant HSLUniforms &hsl [[buffer(1)]],
+    constant FaceUniforms &faces [[buffer(2)]],
     uint2 gid [[thread_position_in_grid]]
 ) {
     if (gid.x >= outTex.get_width() || gid.y >= outTex.get_height()) return;
@@ -256,41 +261,79 @@ kernel void filmDevelopKernel(
         return;
     }
 
-    // Edge-preserving deep shadow deblocking when pushing high +EV
-    float pushAmt = clamp((u.exposure - 0.35) / 2.0, 0.0, 1.0);
-    float cLum = dot(srcSrgb, float3(0.299, 0.587, 0.114));
-    float darkMask = (1.0 - smoothstep(0.03, 0.11, cLum)) * pushAmt;
-    float3 cleanSrc = srcSrgb;
-    if (darkMask > 0.005) {
-        float2 stepPx = 2.0 / max(u.resolution, float2(1.0));
-        float3 accum = srcSrgb;
-        float wSum = 1.0;
-        const float2 offs[8] = {
-            float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1),
-            float2(1.5, 1.5), float2(-1.5, 1.5), float2(1.5, -1.5), float2(-1.5, -1.5)
-        };
-        for (int i = 0; i < 8; i++) {
-            float3 nb = inTex.sample(s, uv + offs[i] * stepPx).rgb;
-            float diff = length(nb - srcSrgb);
-            float w = exp(-diff * diff * 260.0);
-            accum += nb * w;
-            wSum += w;
+    // Compute Apple Vision detected face soft ellipse mask (ONLY affects actual faces, zero impact on clothes/wood/scenes!)
+    float faceMask = 0.0;
+    for (int f = 0; f < 4; f++) {
+        if (f >= u.faceCount) break;
+        float4 r = faces.rects[f];
+        float2 d = (uv - r.xy) / max(r.zw, float2(0.01));
+        float dist = length(d);
+        float m = 1.0 - smoothstep(0.62, 1.15, dist);
+        faceMask = max(faceMask, m);
+    }
+    float srcSkinGate = smoothstep(0.05, 0.14, srcSrgb.r - srcSrgb.b) * smoothstep(0.24, 0.44, srcSrgb.r);
+    float faceSkinMask = faceMask * srcSkinGate;
+
+    // Edge-preserving bilateral chroma clean (kills JPEG chroma blotches in clothes & shadows while keeping 100% sharp luminance!)
+    float2 texel = 1.0 / max(u.resolution, float2(1.0));
+    float3 nbL = inTex.sample(s, uv + float2(-texel.x, 0.0)).rgb;
+    float3 nbR = inTex.sample(s, uv + float2( texel.x, 0.0)).rgb;
+    float3 nbU = inTex.sample(s, uv + float2(0.0, -texel.y)).rgb;
+    float3 nbD = inTex.sample(s, uv + float2(0.0,  texel.y)).rgb;
+    float3 nbUL = inTex.sample(s, uv + float2(-texel.x, -texel.y)).rgb;
+    float3 nbUR = inTex.sample(s, uv + float2( texel.x, -texel.y)).rgb;
+    float3 nbDL = inTex.sample(s, uv + float2(-texel.x,  texel.y)).rgb;
+    float3 nbDR = inTex.sample(s, uv + float2( texel.x,  texel.y)).rgb;
+
+    float3 bAccum = srcSrgb;
+    float bW = 1.0;
+    float3 nbs[8] = { nbL, nbR, nbU, nbD, nbUL, nbUR, nbDL, nbDR };
+    for (int i = 0; i < 8; i++) {
+        float3 diff = nbs[i] - srcSrgb;
+        float w = exp(-dot(diff, diff) * 120.0);
+        bAccum += nbs[i] * w;
+        bW += w;
+    }
+    float3 bSmooth = bAccum / bW;
+    float srcY = dot(srcSrgb, float3(0.299, 0.587, 0.114));
+    float smY  = dot(bSmooth, float3(0.299, 0.587, 0.114));
+    // Recombine 100% sharp original luminance Y with clean smoothed chroma (zero blur!)
+    float3 cleanSrc = clamp(bSmooth + float3(srcY - smY), 0.0, 1.0);
+
+    // Thresholded luminance detail for film acutance (computed before LUT from crisp original luminance)
+    float blurY = (dot(nbL, float3(0.299, 0.587, 0.114))
+                 + dot(nbR, float3(0.299, 0.587, 0.114))
+                 + dot(nbU, float3(0.299, 0.587, 0.114))
+                 + dot(nbD, float3(0.299, 0.587, 0.114))
+                 + 2.0 * srcY) / 6.0;
+    float lumaDetail = srcY - blurY;
+    float acutanceMask = smoothstep(0.008, 0.028, abs(lumaDetail)) * (1.0 - faceSkinMask);
+
+    // Inside Apple Vision detected face skin ONLY: gentle edge-preserving pore/blotch smoothing BEFORE LUT
+    if (faceSkinMask > 0.01) {
+        float3 fAccum = bAccum;
+        float fW = bW;
+        const float2 farOffs[4] = { float2(2.0, 0.0), float2(-2.0, 0.0), float2(0.0, 2.0), float2(0.0, -2.0) };
+        for (int i = 0; i < 4; i++) {
+            float3 fn = inTex.sample(s, uv + farOffs[i] * texel).rgb;
+            float3 diff = fn - srcSrgb;
+            float w = exp(-dot(diff, diff) * 95.0);
+            fAccum += fn * w;
+            fW += w;
         }
-        float3 sm = accum / wSum;
-        float sLum = dot(sm, float3(0.299, 0.587, 0.114));
-        cleanSrc = mix(srcSrgb, mix(float3(sLum), sm, 0.62), darkMask * 0.88);
+        float3 faceSm = fAccum / fW;
+        cleanSrc = mix(cleanSrc, faceSm, faceSkinMask * 0.62);
     }
 
-    // Subtle optical MTF softness (removes harsh digital oversharpening)
-    float2 pxStep = 0.50 / max(u.resolution, float2(1.0));
-    float3 softSrgb = cleanSrc * 0.84
-        + (inTex.sample(s, uv + float2(pxStep.x, 0.0)).rgb
-         + inTex.sample(s, uv - float2(pxStep.x, 0.0)).rgb
-         + inTex.sample(s, uv + float2(0.0, pxStep.y)).rgb
-         + inTex.sample(s, uv - float2(0.0, pxStep.y)).rgb) * 0.04;
+    // Extra deep shadow deblocking only when pushing strong +EV (> 0.45 EV)
+    float pushAmt = clamp((u.exposure - 0.45) / 2.0, 0.0, 1.0);
+    float darkMask = (1.0 - smoothstep(0.03, 0.11, srcY)) * pushAmt;
+    if (darkMask > 0.005) {
+        cleanSrc = mix(cleanSrc, mix(float3(smY), bSmooth, 0.62), darkMask * 0.85);
+    }
 
-    // STAGE 1: Negative exposure + shadow-anchored push + white balance
-    float3 lin = srgbToLinear(softSrgb);
+    // STAGE 1: Negative exposure + shadow-anchored push + white balance (NO MTF blur!)
+    float3 lin = srgbToLinear(cleanSrc);
     if (u.exposure > 0.4) {
         float linLum = dot(lin, float3(0.2126, 0.7152, 0.0722));
         float shadowProtect = smoothstep(0.0003, 0.0038, linLum);
@@ -419,6 +462,16 @@ kernel void filmDevelopKernel(
     if (u.hasHsl == 1) {
         col = applyHSL(col, hsl);
     }
+
+    // STAGE 4.5: Vision-guided clean luminous portrait shadow lift (ONLY on detected faces, zero impact on clothes/scenes!)
+    if (faceSkinMask > 0.01 && u.stock != 4 && !pureCustomLutMode) {
+        float fluma = dot(col, float3(0.299, 0.587, 0.114));
+        float shadowLift = 1.0 - smoothstep(0.30, 0.78, fluma);
+        col = clamp(col + float3(0.050, 0.034, 0.026) * shadowLift * faceSkinMask * 0.75, 0.0, 1.0);
+    }
+
+    // STAGE 4.6: Crisp thresholded luminance film acutance (restores fabric/zipper/eye crispness without sharpening skin pores)
+    col = clamp(col + float3(lumaDetail * acutanceMask * 0.30), 0.0, 1.0);
 
     // Subtle organic optical vignette
     float2 centered = uv - 0.5;

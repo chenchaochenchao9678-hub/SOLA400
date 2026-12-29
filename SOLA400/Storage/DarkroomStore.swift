@@ -116,7 +116,7 @@ final class DarkroomStore: ObservableObject {
                 try? jpg.write(to: self.rollDir.appendingPathComponent(origName))
             }
 
-            if let devData = developed.jpegData(compressionQuality: 0.95) {
+            if let devData = developed.jpegData(compressionQuality: 0.98) {
                 try? devData.write(to: self.rollDir.appendingPathComponent(devName))
             }
             if let thumb = self.makeThumbnail(from: developed, maxSide: 420),
@@ -155,7 +155,7 @@ final class DarkroomStore: ObservableObject {
         saveIndex()
 
         workQueue.async {
-            if let devData = renderedImage.jpegData(compressionQuality: 0.95) {
+            if let devData = renderedImage.jpegData(compressionQuality: 0.98) {
                 try? devData.write(to: self.rollDir.appendingPathComponent(meta.developedFilename))
             }
             if let thumb = self.makeThumbnail(from: renderedImage, maxSide: 420),

@@ -4,6 +4,7 @@ import MetalKit
 import CoreVideo
 import CoreImage
 import UIKit
+import Vision
 import simd
 
 struct FilmUniforms {
@@ -23,6 +24,8 @@ struct FilmUniforms {
     var negativeMode: Int32
     var customLutStack: Int32
     var hasHsl: Int32
+    var faceCount: Int32
+    var _pad0: Int32
     var resolution: SIMD2<Float>
     var blurDir: SIMD2<Float>
 }
@@ -36,6 +39,13 @@ struct HSLUniforms {
     var c5: SIMD4<Float>
     var c6: SIMD4<Float>
     var c7: SIMD4<Float>
+}
+
+struct FaceUniforms {
+    var f0: SIMD4<Float>
+    var f1: SIMD4<Float>
+    var f2: SIMD4<Float>
+    var f3: SIMD4<Float>
 }
 
 struct BlitUniforms {
@@ -102,21 +112,21 @@ final class MetalFilmEngine {
     private func makeDummy3DTexture() -> MTLTexture {
         let desc = MTLTextureDescriptor()
         desc.textureType = .type3D
-        desc.pixelFormat = .rgba8Unorm
+        desc.pixelFormat = .rgba16Float
         desc.width = 1
         desc.height = 1
         desc.depth = 1
         desc.usage = [.shaderRead]
         let tex = device.makeTexture(descriptor: desc)!
-        var px: [UInt8] = [0, 0, 0, 255]
-        tex.replace(region: MTLRegionMake3D(0, 0, 0, 1, 1, 1), mipmapLevel: 0, slice: 0, withBytes: &px, bytesPerRow: 4, bytesPerImage: 4)
+        var px: [Float16] = [0, 0, 0, 1]
+        tex.replace(region: MTLRegionMake3D(0, 0, 0, 1, 1, 1), mipmapLevel: 0, slice: 0, withBytes: &px, bytesPerRow: 8, bytesPerImage: 8)
         return tex
     }
 
     func parseCubeTexture(from text: String) -> (MTLTexture, Int)? {
         var size = 0
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(33 * 33 * 33 * 4)
+        var halves: [Float16] = []
+        halves.reserveCapacity(33 * 33 * 33 * 4)
 
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -130,17 +140,17 @@ final class MetalFilmEngine {
             let parts = line.split(whereSeparator: \.isWhitespace)
             if parts.count >= 3,
                let r = Float(parts[0]), let g = Float(parts[1]), let b = Float(parts[2]) {
-                bytes.append(UInt8(clamping: Int(round(r * 255.0))))
-                bytes.append(UInt8(clamping: Int(round(g * 255.0))))
-                bytes.append(UInt8(clamping: Int(round(b * 255.0))))
-                bytes.append(255)
+                halves.append(Float16(max(0.0, min(1.0, r))))
+                halves.append(Float16(max(0.0, min(1.0, g))))
+                halves.append(Float16(max(0.0, min(1.0, b))))
+                halves.append(Float16(1.0))
             }
         }
-        guard size >= 2, bytes.count >= size * size * size * 4 else { return nil }
+        guard size >= 2, halves.count >= size * size * size * 4 else { return nil }
 
         let desc = MTLTextureDescriptor()
         desc.textureType = .type3D
-        desc.pixelFormat = .rgba8Unorm
+        desc.pixelFormat = .rgba16Float
         desc.width = size
         desc.height = size
         desc.depth = size
@@ -148,14 +158,14 @@ final class MetalFilmEngine {
         guard let tex = device.makeTexture(descriptor: desc) else { return nil }
 
         let region = MTLRegionMake3D(0, 0, 0, size, size, size)
-        bytes.withUnsafeBytes { ptr in
+        halves.withUnsafeBytes { ptr in
             tex.replace(
                 region: region,
                 mipmapLevel: 0,
                 slice: 0,
                 withBytes: ptr.baseAddress!,
-                bytesPerRow: size * 4,
-                bytesPerImage: size * size * 4
+                bytesPerRow: size * 8,
+                bytesPerImage: size * size * 8
             )
         }
         return (tex, size)
@@ -245,7 +255,30 @@ final class MetalFilmEngine {
         return round(ev / 0.05) * 0.05
     }
 
-    private func makeUniforms(recipe: FilmRecipe, w: Int, h: Int, hasCustomLut: Bool, compare: Bool = false, negative: Bool = false) -> FilmUniforms {
+    private func detectFaceEllipses(in cgImage: CGImage) -> (FaceUniforms, Int32) {
+        let zero = SIMD4<Float>(0, 0, 0.01, 0.01)
+        var arr = [zero, zero, zero, zero]
+        var count: Int32 = 0
+
+        let req = VNDetectFaceRectanglesRequest()
+        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
+        if (try? handler.perform([req])) != nil,
+           let results = req.results, !results.isEmpty {
+            let sorted = results.sorted { ($0.boundingBox.width * $0.boundingBox.height) > ($1.boundingBox.width * $1.boundingBox.height) }
+            for (idx, obs) in sorted.prefix(4).enumerated() {
+                let box = obs.boundingBox
+                let cx = Float(box.midX)
+                let cy = Float(1.0 - box.midY) // Flip Vision bottom-left Y to Metal top-left UV
+                let rx = max(0.03, Float(box.width) * 0.62)
+                let ry = max(0.03, Float(box.height) * 0.68)
+                arr[idx] = SIMD4<Float>(cx, cy, rx, ry)
+                count += 1
+            }
+        }
+        return (FaceUniforms(f0: arr[0], f1: arr[1], f2: arr[2], f3: arr[3]), count)
+    }
+
+    private func makeUniforms(recipe: FilmRecipe, w: Int, h: Int, hasCustomLut: Bool, faceCount: Int32 = 0, compare: Bool = false, negative: Bool = false) -> FilmUniforms {
         FilmUniforms(
             exposure: recipe.exposure,
             temp: recipe.temp / 100.0,
@@ -263,6 +296,8 @@ final class MetalFilmEngine {
             negativeMode: negative ? 1 : 0,
             customLutStack: recipe.customLUTStackWithFilm ? 1 : 0,
             hasHsl: recipe.hsl.isNeutral ? 0 : 1,
+            faceCount: faceCount,
+            _pad0: 0,
             resolution: SIMD2<Float>(Float(w), Float(h)),
             blurDir: SIMD2<Float>(0, 0)
         )
@@ -311,12 +346,19 @@ final class MetalFilmEngine {
         halB: MTLTexture,
         dstTex: MTLTexture,
         recipe: FilmRecipe,
+        faces: FaceUniforms = FaceUniforms(
+            f0: SIMD4<Float>(0, 0, 0.01, 0.01),
+            f1: SIMD4<Float>(0, 0, 0.01, 0.01),
+            f2: SIMD4<Float>(0, 0, 0.01, 0.01),
+            f3: SIMD4<Float>(0, 0, 0.01, 0.01)
+        ),
+        faceCount: Int32 = 0,
         compare: Bool,
         negative: Bool
     ) {
         guard let enc = cmd.makeComputeCommandEncoder() else { return }
         let customTex = resolveCustomLUT(filename: recipe.customLUTFilename)
-        var u = makeUniforms(recipe: recipe, w: dstTex.width, h: dstTex.height, hasCustomLut: customTex != nil, compare: compare, negative: negative)
+        var u = makeUniforms(recipe: recipe, w: dstTex.width, h: dstTex.height, hasCustomLut: customTex != nil, faceCount: faceCount, compare: compare, negative: negative)
 
         if !compare && !negative {
             // Pass 1: Bright pass
@@ -342,6 +384,7 @@ final class MetalFilmEngine {
 
         // Pass 4: Film Develop
         var hslU = makeHSLUniforms(from: recipe.hsl)
+        var faceU = faces
         enc.setTexture(srcTex, index: 0)
         enc.setTexture(halA, index: 1)
         enc.setTexture(lumiLutTexture ?? dummyLutTexture, index: 2)
@@ -349,6 +392,7 @@ final class MetalFilmEngine {
         enc.setTexture(dstTex, index: 4)
         enc.setBytes(&u, length: MemoryLayout<FilmUniforms>.stride, index: 0)
         enc.setBytes(&hslU, length: MemoryLayout<HSLUniforms>.stride, index: 1)
+        enc.setBytes(&faceU, length: MemoryLayout<FaceUniforms>.stride, index: 2)
         dispatch(encoder: enc, pipeline: filmPipeline, width: dstTex.width, height: dstTex.height)
         enc.endEncoding()
     }
@@ -456,7 +500,16 @@ final class MetalFilmEngine {
               let dstTex = device.makeTexture(descriptor: dstDesc),
               let cmd = commandQueue.makeCommandBuffer() else { return nil }
 
-        encodeFilmPasses(cmd: cmd, srcTex: srcTex, halA: halA, halB: halB, dstTex: dstTex, recipe: recipe, compare: compareOriginal, negative: negativeMode)
+        let (faceU, faceCount): (FaceUniforms, Int32) = (!compareOriginal && !negativeMode)
+            ? detectFaceEllipses(in: cgImage)
+            : (FaceUniforms(
+                f0: SIMD4<Float>(0, 0, 0.01, 0.01),
+                f1: SIMD4<Float>(0, 0, 0.01, 0.01),
+                f2: SIMD4<Float>(0, 0, 0.01, 0.01),
+                f3: SIMD4<Float>(0, 0, 0.01, 0.01)
+            ), 0)
+
+        encodeFilmPasses(cmd: cmd, srcTex: srcTex, halA: halA, halB: halB, dstTex: dstTex, recipe: recipe, faces: faceU, faceCount: faceCount, compare: compareOriginal, negative: negativeMode)
         cmd.commit()
         cmd.waitUntilCompleted()
 
