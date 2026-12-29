@@ -155,7 +155,7 @@ kernel void brightPassKernel(
 
     float3 lin = srgbToLinear(inTex.sample(s, uv).rgb) * exp2(u.exposure);
     float luma = dot(lin, float3(0.2126, 0.7152, 0.0722));
-    float thresh = (u.stock == 2) ? 0.50 : 0.80;
+    float thresh = (u.stock == 2) ? 0.50 : 0.88;
     float excess = smoothstep(thresh, thresh + 0.55, luma);
 
     float3 scatterColor = (u.stock == 4)
@@ -179,15 +179,15 @@ kernel void blurKernel(
     constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
     float2 uv = (float2(gid) + 0.5) / float2(outTex.get_width(), outTex.get_height());
 
-    const float w0 = 0.145, w1 = 0.132, w2 = 0.105, w3 = 0.075, w4 = 0.050, w5 = 0.032, w6 = 0.018;
+    const float w0 = 0.160, w1 = 0.145, w2 = 0.115, w3 = 0.080, w4 = 0.048, w5 = 0.024, w6 = 0.008;
     float2 d = u.blurDir;
     float3 sum = inTex.sample(s, uv).rgb * w0;
-    sum += (inTex.sample(s, uv + d * 1.5).rgb  + inTex.sample(s, uv - d * 1.5).rgb)  * w1;
-    sum += (inTex.sample(s, uv + d * 3.5).rgb  + inTex.sample(s, uv - d * 3.5).rgb)  * w2;
-    sum += (inTex.sample(s, uv + d * 6.0).rgb  + inTex.sample(s, uv - d * 6.0).rgb)  * w3;
-    sum += (inTex.sample(s, uv + d * 9.0).rgb  + inTex.sample(s, uv - d * 9.0).rgb)  * w4;
-    sum += (inTex.sample(s, uv + d * 12.5).rgb + inTex.sample(s, uv - d * 12.5).rgb) * w5;
-    sum += (inTex.sample(s, uv + d * 16.5).rgb + inTex.sample(s, uv - d * 16.5).rgb) * w6;
+    sum += (inTex.sample(s, uv + d * 1.0).rgb  + inTex.sample(s, uv - d * 1.0).rgb)  * w1;
+    sum += (inTex.sample(s, uv + d * 2.3).rgb  + inTex.sample(s, uv - d * 2.3).rgb)  * w2;
+    sum += (inTex.sample(s, uv + d * 4.0).rgb  + inTex.sample(s, uv - d * 4.0).rgb)  * w3;
+    sum += (inTex.sample(s, uv + d * 6.0).rgb  + inTex.sample(s, uv - d * 6.0).rgb)  * w4;
+    sum += (inTex.sample(s, uv + d * 8.5).rgb  + inTex.sample(s, uv - d * 8.5).rgb)  * w5;
+    sum += (inTex.sample(s, uv + d * 11.5).rgb + inTex.sample(s, uv - d * 11.5).rgb) * w6;
 
     float norm = w0 + 2.0 * (w1 + w2 + w3 + w4 + w5 + w6);
     outTex.write(float4(sum / norm, 1.0), gid);
@@ -313,7 +313,7 @@ kernel void filmDevelopKernel(
                      + dot(nbD, float3(0.299, 0.587, 0.114))
                      + 2.0 * srcY) / 6.0;
         lumaDetail = srcY - blurY;
-        acutanceMask = smoothstep(0.008, 0.028, abs(lumaDetail)) * (1.0 - faceSkinMask);
+        acutanceMask = smoothstep(0.008, 0.028, abs(lumaDetail)) * (1.0 - faceSkinMask) * (1.0 - smoothstep(0.62, 0.88, srcY));
 
         // Inside Apple Vision detected face skin ONLY: gentle edge-preserving pore/blotch smoothing BEFORE LUT
         if (faceSkinMask > 0.01) {
