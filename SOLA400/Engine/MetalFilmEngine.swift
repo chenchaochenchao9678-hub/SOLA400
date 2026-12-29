@@ -235,8 +235,12 @@ final class MetalFilmEngine {
         if p98 < 0.58 && p50 < 0.14 {
             ev = -1.65 * log2(max(0.15, p98) / 0.80)
             ev = max(0.0, min(2.40, ev))
+        } else if p98 < 0.78 && p50 >= 0.22 {
+            // Flat-lit indoor / pastel scenes with generous highlight headroom: gentle <= +0.30 EV lift
+            // lifts shaded skin cleanly into Lumi's smooth shoulder without blowing out dark scenes.
+            ev = max(0.0, min(0.30, (0.78 - p98) * 2.5))
         } else if p50 > 0.52 && p98 > 0.88 {
-            ev = -0.25
+            ev = -0.30
         }
         return round(ev / 0.05) * 0.05
     }

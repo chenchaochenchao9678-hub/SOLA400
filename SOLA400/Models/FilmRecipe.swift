@@ -53,7 +53,7 @@ enum FilmStock: String, CaseIterable, Codable, Identifiable {
     var defaultRecipe: FilmRecipe {
         switch self {
         case .sola400:
-            return FilmRecipe(stock: .sola400, exposure: 0.0, temp: 0, tint: 0, highlight: 50, skin: 0, halation: 18, grain: 30, contrast: 0)
+            return FilmRecipe(stock: .sola400, exposure: 0.0, temp: 0, tint: 0, highlight: 50, skin: 0, halation: 18, grain: 18, contrast: 0)
         case .amber200:
             return FilmRecipe(stock: .amber200, exposure: 0.08, temp: 16, tint: 0, highlight: 42, skin: 12, halation: 35, grain: 28, contrast: 18)
         case .night800:
@@ -215,7 +215,7 @@ struct FilmRecipe: Codable, Equatable {
     var highlight: Float = 50.0    // 0 ... 100
     var skin: Float = 0.0          // -100 ... +100
     var halation: Float = 18.0     // 0 ... 100
-    var grain: Float = 30.0        // 0 ... 100
+    var grain: Float = 18.0        // 0 ... 100
     var contrast: Float = 0.0      // -50 ... +80
     var customLUTFilename: String? = nil
     var customLUTIntensity: Float = 0.85 // 0.0 ... 1.0
@@ -230,7 +230,7 @@ struct FilmRecipe: Codable, Equatable {
         highlight: Float = 50.0,
         skin: Float = 0.0,
         halation: Float = 18.0,
-        grain: Float = 30.0,
+        grain: Float = 18.0,
         contrast: Float = 0.0,
         customLUTFilename: String? = nil,
         customLUTIntensity: Float = 0.85,
